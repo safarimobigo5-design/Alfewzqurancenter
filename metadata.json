@@ -1,0 +1,6 @@
+{
+  "name": "Alfewz Academy Portal",
+  "description": "Weekly student attendance, Ziyara follow-up, supervisor isolation, handover logs, QA review, and payroll metrics for Alfewz Academy.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
