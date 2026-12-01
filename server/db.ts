@@ -4,33 +4,41 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-function resolveWritableDataDir(): string {
+function openDatabaseInDir(dir: string): DatabaseSync {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const probePath = path.join(dir, `.write-test-${process.pid}`);
+  fs.writeFileSync(probePath, '1');
+  fs.unlinkSync(probePath);
+
+  const dbFile = path.join(dir, 'yetmari.db');
+  const instance = new DatabaseSync(dbFile);
+  try {
+    instance.exec('PRAGMA journal_mode = WAL;');
+  } catch (walErr) {
+    console.warn('SQLite WAL mode unsupported on this filesystem; using default journal mode.', walErr);
+  }
+  instance.exec('PRAGMA foreign_keys = ON;');
+  return instance;
+}
+
+function initDatabase(): DatabaseSync {
   const preferred = process.env.DATA_DIR
     ? path.resolve(process.env.DATA_DIR)
     : path.resolve(process.cwd(), 'data');
   try {
-    if (!fs.existsSync(preferred)) {
-      fs.mkdirSync(preferred, { recursive: true });
-    }
-    fs.accessSync(preferred, fs.constants.W_OK);
-    return preferred;
-  } catch {
+    return openDatabaseInDir(preferred);
+  } catch (err) {
     const fallback = path.join(os.tmpdir(), 'alfewz-data');
-    if (!fs.existsSync(fallback)) {
-      fs.mkdirSync(fallback, { recursive: true });
-    }
-    console.warn(`Preferred data dir "${preferred}" is not writable; using "${fallback}".`);
-    return fallback;
+    console.warn(`Preferred data dir "${preferred}" failed (${err instanceof Error ? err.message : 'unknown'}); falling back to "${fallback}".`);
+    return openDatabaseInDir(fallback);
   }
 }
 
-const dataDir = resolveWritableDataDir();
-const dbPath = path.join(dataDir, 'yetmari.db');
-export const db = new DatabaseSync(dbPath);
+export const db = initDatabase();
 
 db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
 
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,

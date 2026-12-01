@@ -193,7 +193,16 @@ export const api = {
       supervisorId?: string | null;
       parentPhone: string;
       weekStart?: string;
+      linkStatus?: LinkStatus;
+      day1?: AttendanceCode;
+      day2?: AttendanceCode;
+      day3?: AttendanceCode;
+      day4?: AttendanceCode;
+      day5?: AttendanceCode;
       lifecycleTags?: LifecycleTag[];
+      followupStatus?: FollowupStatus;
+      followupReason?: string;
+      followupNotes?: string;
     },
   ): Promise<{ id: string; studentCode: string }> {
     return request(

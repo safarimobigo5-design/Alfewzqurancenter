@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, Printer } from 'lucide-react';
+import { Download, Plus, Printer } from 'lucide-react';
 import {
   COPY,
   FOLLOWUP_LABELS,
@@ -30,6 +30,7 @@ interface ReportsTabProps {
   supervisors: StaffMember[];
   categories: CategorizedReportBucket[];
   loading: boolean;
+  onOpenManualCategoryEntry?: (categoryKey: ReportCategoryKey) => void;
 }
 
 export function ReportsTab({
@@ -46,10 +47,16 @@ export function ReportsTab({
   supervisors,
   categories,
   loading,
+  onOpenManualCategoryEntry,
 }: ReportsTabProps) {
   const t = COPY[lang];
   const [selectedKey, setSelectedKey] = useState<ReportCategoryKey>('not_sent_link');
   const canFilterBySupervisor = actorRole !== 'supervisor' && actorRole !== 'ustaz';
+  const canManualWrite =
+    actorRole === 'owner' ||
+    actorRole === 'admin' ||
+    actorRole === 'operator' ||
+    actorRole === 'supervisor';
 
   const activeBucket =
     categories.find((c) => c.key === selectedKey) ?? categories[0] ?? null;
@@ -299,14 +306,28 @@ export function ReportsTab({
                 {t.studentsCountLabel}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => handleExportSingleCategory(activeBucket)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 rounded-lg no-print"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{t.exportCsv}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 no-print">
+              {canManualWrite &&
+                onOpenManualCategoryEntry &&
+                REPORT_CATEGORY_META[activeBucket.key].number <= 9 && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenManualCategoryEntry(activeBucket.key)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t.manualReportEntryBtn}</span>
+                  </button>
+                )}
+              <button
+                type="button"
+                onClick={() => handleExportSingleCategory(activeBucket)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 rounded-lg"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{t.exportCsv}</span>
+              </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto">

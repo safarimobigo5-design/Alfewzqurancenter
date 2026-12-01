@@ -253,14 +253,21 @@ export const COPY = {
     qaNoteLabel: 'የ QA / ተቆጣጣሪ ማስታወሻ',
     approveBtn: 'አጽድቅ (Approve)',
     flagBtn: 'ችግር ጠቁም (Flag)',
-    editZiyaraBtn: 'ዚያራ / ሁኔታ',
+    editZiyaraBtn: 'ዚያራ / 9ኙን ሁኔታ ጻፍ',
     transferBtn: 'አስተላልፍ',
     deleteStudentConfirm: 'ይህን ተማሪ እና ሳምንታዊ ሪከርዱን መሰረዝ ይፈልጋሉ?',
+    manualWeeklySectionTitle: 'ሳምንታዊ ክትትል፣ 9ኙ ሁኔታዎች እና ዚያራ (በእጅ መሙያ)',
+    manualReportEntryBtn: 'በእጅ መዝግብ / ጻፍ',
+    manualCategoryModalTitle: 'በዚህ ምድብ ውስጥ በተቆጣጣሪ እጅ መመዝገብ',
+    existingStudentChoice: 'ካሉት ተማሪዎች ምረጥ',
+    newStudentChoice: 'አዲስ ተማሪ በስም ጻፍ',
+    selectStudentPrompt: 'ተማሪ ይምረጡ...',
+    linkStatusLabel: 'የክፍል ሊንክ ሁኔታ',
 
     // 11 Categorized Reports
     reportsDashboardTitle: 'በምድብ የተደራጁ 11 የክትትል ሪፖርቶች',
     reportsDashboardDesc:
-      'ሳምንታዊ ወይም ወርሃዊ መረጃዎች በራስ-ሰር በ 11ዱ ምድቦች ተከፋፍለው ለህትመት እና ለ Excel/CSV ዝግጁ ናቸው።',
+      'ሳምንታዊ ወይም ወርሃዊ መረጃዎች በራስ-ሰር በ 11ዱ ምድቦች ተከፋፍለው (ከ1–9 በተቆጣጣሪ እጅ የሚጻፉ ጨምሮ) ለህትመት እና ለ Excel/CSV ዝግጁ ናቸው።',
     noStudentsInCategory: 'በዚህ ምድብ ውስጥ ለተመረጠው ጊዜ ተማሪ የለም።',
     studentsCountLabel: 'ተማሪዎች',
 
@@ -442,13 +449,20 @@ export const COPY = {
     qaNoteLabel: 'QA / Supervisor Review Note',
     approveBtn: 'Approve',
     flagBtn: 'Flag Issue',
-    editZiyaraBtn: 'Ziyara & Tags',
+    editZiyaraBtn: 'Edit Ziyara & 9 Tags',
     transferBtn: 'Transfer',
     deleteStudentConfirm: 'Remove this student and their weekly tracking records permanently?',
+    manualWeeklySectionTitle: 'Weekly Attendance, 9 Status Tags & Ziyara (Manual Entry)',
+    manualReportEntryBtn: 'Write / Add Entry',
+    manualCategoryModalTitle: 'Supervisor Manual Entry for Category',
+    existingStudentChoice: 'Select Existing Student',
+    newStudentChoice: 'Write New Student Name',
+    selectStudentPrompt: 'Select a student...',
+    linkStatusLabel: 'Class Link Status',
 
     reportsDashboardTitle: 'Automated 11-Category Weekly & Monthly Reports',
     reportsDashboardDesc:
-      'Automatically groups student tracking records across all 11 official Alfewz Quran Center categories for PDF print and Excel/CSV export.',
+      'Groups weekly and monthly records across all 11 Alfewz Quran Center categories (with direct supervisor manual entry for categories 1–9), ready for PDF print and CSV export.',
     noStudentsInCategory: 'No students matched this category for the selected period.',
     studentsCountLabel: 'students',
 

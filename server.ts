@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import {
@@ -325,7 +326,7 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '5mb' }));
 
-  app.get('/api/health', (_req, res) => {
+  app.get(['/api/health', '/health'], (_req, res) => {
     res.json({ ok: true });
   });
 
@@ -849,6 +850,19 @@ async function startServer() {
         typeof req.body?.weekStart === 'string' ? req.body.weekStart : undefined,
       );
       const initialTags = sanitizeTags(req.body?.lifecycleTags);
+      const linkStatus = VALID_LINK_STATUS.has(req.body?.linkStatus)
+        ? req.body.linkStatus
+        : 'not_sent';
+      const day1 = VALID_ATTENDANCE.has(req.body?.day1) ? req.body.day1 : '';
+      const day2 = VALID_ATTENDANCE.has(req.body?.day2) ? req.body.day2 : '';
+      const day3 = VALID_ATTENDANCE.has(req.body?.day3) ? req.body.day3 : '';
+      const day4 = VALID_ATTENDANCE.has(req.body?.day4) ? req.body.day4 : '';
+      const day5 = VALID_ATTENDANCE.has(req.body?.day5) ? req.body.day5 : '';
+      const followupStatus = VALID_FOLLOWUP_STATUS.has(req.body?.followupStatus)
+        ? req.body.followupStatus
+        : 'pending';
+      const followupReason = cleanStr(req.body?.followupReason, 250);
+      const followupNotes = cleanStr(req.body?.followupNotes, 500);
 
       db.prepare(
         `INSERT INTO students (
@@ -872,8 +886,9 @@ async function startServer() {
       db.prepare(
         `INSERT INTO weekly_records (
           id, student_id, week_start, supervisor_id, ustaz_name, qiraat_level, class_time,
-          link_status, lifecycle_tags, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'not_sent', ?, ?)`,
+          link_status, day1, day2, day3, day4, day5,
+          lifecycle_tags, followup_status, followup_reason, followup_notes, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         recId,
         id,
@@ -882,7 +897,16 @@ async function startServer() {
         ustazName,
         qiraatLevel,
         classTime,
+        linkStatus,
+        day1,
+        day2,
+        day3,
+        day4,
+        day5,
         JSON.stringify(initialTags),
+        followupStatus,
+        followupReason,
+        followupNotes,
         now,
       );
 
@@ -2379,7 +2403,8 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const cwdDist = path.resolve(process.cwd(), 'dist');
-    const localDist = path.resolve(import.meta.dirname, 'dist');
+    const serverDir = path.dirname(fileURLToPath(import.meta.url));
+    const localDist = path.resolve(serverDir, 'dist');
     const distDir = fs.existsSync(path.join(cwdDist, 'index.html')) ? cwdDist : localDist;
     const indexPath = path.join(distDir, 'index.html');
     const cachedProdHtml = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, 'utf8') : null;

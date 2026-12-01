@@ -17,26 +17,31 @@ import {
   COPY,
   FOLLOWUP_LABELS,
   LIFECYCLE_TAG_LABELS,
+  LINK_STATUS_LABELS,
   QA_STATUS_LABELS,
+  REPORT_CATEGORY_META,
   ROLE_LABELS,
 } from '../i18n/translations';
 import { api, ApiError } from '../lib/api';
 import { getMondayOfWeek } from '../lib/csv';
 import type {
+  AttendanceCode,
   AuditLogEntry,
   CategorizedReportBucket,
   FollowupStatus,
   Lang,
   LifecycleTag,
+  LinkStatus,
   PayrollMemberMetric,
   PayrollRates,
   QaStatus,
+  ReportCategoryKey,
   StaffMember,
   StaffRole,
   StudentRow,
   TransferLog,
 } from '../types/app';
-import { AttendanceTab, nextAttendanceCode } from './AttendanceTab';
+import { AttendanceTab } from './AttendanceTab';
 import { BrandMark } from './BrandMark';
 import { ReportsTab } from './ReportsTab';
 import {
@@ -141,8 +146,30 @@ export function AlfewzPortal({
   const [stuUstaz, setStuUstaz] = useState('');
   const [stuSupId, setStuSupId] = useState('');
   const [stuPhone, setStuPhone] = useState('');
+  const [stuLinkStatus, setStuLinkStatus] = useState<LinkStatus>('not_sent');
+  const [stuDays, setStuDays] = useState<[AttendanceCode, AttendanceCode, AttendanceCode, AttendanceCode, AttendanceCode]>(['', '', '', '', '']);
+  const [stuTags, setStuTags] = useState<LifecycleTag[]>(['active']);
+  const [stuFollowup, setStuFollowup] = useState<FollowupStatus>('pending');
+  const [stuReason, setStuReason] = useState('');
+  const [stuNotes, setStuNotes] = useState('');
   const [stuError, setStuError] = useState('');
   const [savingStudent, setSavingStudent] = useState(false);
+
+  // Manual Category Entry modal (for Categories 1-9 in ReportsTab)
+  const [manualCatKey, setManualCatKey] = useState<ReportCategoryKey | null>(null);
+  const [manualCatMode, setManualCatMode] = useState<'existing' | 'new'>('existing');
+  const [manualStudentId, setManualStudentId] = useState('');
+  const [manualNewName, setManualNewName] = useState('');
+  const [manualNewLevel, setManualNewLevel] = useState('Qaida');
+  const [manualNewTime, setManualNewTime] = useState('');
+  const [manualNewUstaz, setManualNewUstaz] = useState('');
+  const [manualLinkStatus, setManualLinkStatus] = useState<LinkStatus>('not_sent');
+  const [manualDays, setManualDays] = useState<[AttendanceCode, AttendanceCode, AttendanceCode, AttendanceCode, AttendanceCode]>(['', '', '', '', '']);
+  const [manualFollowup, setManualFollowup] = useState<FollowupStatus>('pending');
+  const [manualReason, setManualReason] = useState('');
+  const [manualNotes, setManualNotes] = useState('');
+  const [manualCatError, setManualCatError] = useState('');
+  const [savingManualCat, setSavingManualCat] = useState(false);
 
   // Ziyara & Lifecycle Tags modal
   const [ziyaraRow, setZiyaraRow] = useState<StudentRow | null>(null);
@@ -306,6 +333,12 @@ export function AlfewzPortal({
         : supervisorOptions[0]?.id ?? '',
     );
     setStuPhone('');
+    setStuLinkStatus('not_sent');
+    setStuDays(['', '', '', '', '']);
+    setStuTags(['active']);
+    setStuFollowup('pending');
+    setStuReason('');
+    setStuNotes('');
     setStuError('');
     setStudentModalOpen(true);
   }
@@ -321,6 +354,18 @@ export function AlfewzPortal({
     setStuPhone(row.parentPhone);
     setStuError('');
     setStudentModalOpen(true);
+  }
+
+  function toggleNewStudentTag(tag: LifecycleTag) {
+    setStuTags((prev) => {
+      if (prev.includes(tag)) {
+        const next = prev.filter((x) => x !== tag);
+        return next.length > 0 ? next : (['active'] as LifecycleTag[]);
+      }
+      const cleaned: LifecycleTag[] =
+        tag === 'active' ? ['active'] : prev.filter((x) => x !== 'active');
+      return Array.from(new Set<LifecycleTag>([...cleaned, tag]));
+    });
   }
 
   async function handleSaveStudent(e: React.FormEvent) {
@@ -349,10 +394,21 @@ export function AlfewzPortal({
           supervisorId: stuSupId || null,
           parentPhone: stuPhone.trim(),
           weekStart,
+          linkStatus: stuLinkStatus,
+          day1: stuDays[0],
+          day2: stuDays[1],
+          day3: stuDays[2],
+          day4: stuDays[3],
+          day5: stuDays[4],
+          lifecycleTags: stuTags,
+          followupStatus: stuFollowup,
+          followupReason: stuReason.trim(),
+          followupNotes: stuNotes.trim(),
         });
       }
       setStudentModalOpen(false);
       await loadAttendance();
+      if (activeTab === 'reports') loadReports();
       loadStaff();
     } catch (err) {
       setStuError(err instanceof ApiError ? err.message : 'Failed to save student');
@@ -361,7 +417,7 @@ export function AlfewzPortal({
     }
   }
 
-  // Inline attendance / link / QA actions
+  // Inline attendance / link / Ziyara / QA actions
   async function handleQuickToggleLink(row: StudentRow) {
     const nextLink = row.linkStatus === 'sent' ? 'not_sent' : 'sent';
     setAttendanceRows((prev) =>
@@ -379,9 +435,12 @@ export function AlfewzPortal({
     }
   }
 
-  async function handleQuickCycleDay(row: StudentRow, dayIndex: 1 | 2 | 3 | 4 | 5) {
+  async function handleQuickSelectDay(
+    row: StudentRow,
+    dayIndex: 1 | 2 | 3 | 4 | 5,
+    nextCode: AttendanceCode,
+  ) {
     const key = `day${dayIndex}` as 'day1' | 'day2' | 'day3' | 'day4' | 'day5';
-    const nextCode = nextAttendanceCode(row[key]);
     setAttendanceRows((prev) =>
       prev.map((r) => (r.id === row.id ? { ...r, [key]: nextCode } : r)),
     );
@@ -389,6 +448,24 @@ export function AlfewzPortal({
       await api.updateWeeklyRecord(sessionToken, row.id, {
         weekStart,
         [key]: nextCode,
+      });
+      loadAttendance();
+    } catch (err) {
+      if (err instanceof ApiError) showToast(err.message);
+      loadAttendance();
+    }
+  }
+
+  async function handleQuickToggleZiyara(row: StudentRow) {
+    const nextFollowup: FollowupStatus =
+      row.followupStatus === 'visited' ? 'pending' : 'visited';
+    setAttendanceRows((prev) =>
+      prev.map((r) => (r.id === row.id ? { ...r, followupStatus: nextFollowup } : r)),
+    );
+    try {
+      await api.updateWeeklyRecord(sessionToken, row.id, {
+        weekStart,
+        followupStatus: nextFollowup,
       });
       loadAttendance();
     } catch (err) {
@@ -410,6 +487,114 @@ export function AlfewzPortal({
       if (activeTab === 'qa_audit') loadAuditLogs();
     } catch (err) {
       if (err instanceof ApiError) showToast(err.message);
+    }
+  }
+
+  function openManualCategoryEntry(categoryKey: ReportCategoryKey) {
+    setManualCatKey(categoryKey);
+    setManualCatMode(attendanceRows.length > 0 ? 'existing' : 'new');
+    setManualStudentId(attendanceRows[0]?.id ?? '');
+    setManualNewName('');
+    setManualNewLevel('Qaida');
+    setManualNewTime('');
+    setManualNewUstaz('');
+    setManualLinkStatus(categoryKey === 'not_sent_link' ? 'not_sent' : 'sent');
+    setManualDays(
+      categoryKey === 'sent_not_joined'
+        ? ['A', '', '', '', '']
+        : categoryKey === 'not_sent_link'
+          ? ['NL', '', '', '', '']
+          : ['', '', '', '', ''],
+    );
+    setManualFollowup(categoryKey === 'visited' ? 'visited' : 'pending');
+    setManualReason('');
+    setManualNotes('');
+    setManualCatError('');
+  }
+
+  async function handleSubmitManualCategoryEntry(e: React.FormEvent) {
+    e.preventDefault();
+    if (!manualCatKey) return;
+    setManualCatError('');
+
+    const tagForCat: LifecycleTag | null =
+      manualCatKey === 'completed_quran' ||
+      manualCatKey === 'completed_qaida' ||
+      manualCatKey === 'dropped_out' ||
+      manualCatKey === 'returned' ||
+      manualCatKey === 'changed_time' ||
+      manualCatKey === 'changed_ustaz'
+        ? manualCatKey
+        : null;
+
+    setSavingManualCat(true);
+    try {
+      if (manualCatMode === 'existing') {
+        const target = attendanceRows.find((r) => r.id === manualStudentId);
+        if (!target) {
+          setManualCatError(t.selectStudentPrompt);
+          setSavingManualCat(false);
+          return;
+        }
+        const nextTags = tagForCat
+          ? Array.from(
+              new Set<LifecycleTag>([
+                ...target.lifecycleTags.filter((x) => x !== 'active'),
+                tagForCat,
+              ]),
+            )
+          : target.lifecycleTags;
+
+        await api.updateWeeklyRecord(sessionToken, target.id, {
+          weekStart,
+          linkStatus: manualLinkStatus,
+          day1: manualDays[0],
+          day2: manualDays[1],
+          day3: manualDays[2],
+          day4: manualDays[3],
+          day5: manualDays[4],
+          lifecycleTags: nextTags,
+          followupStatus: manualFollowup,
+          followupReason: manualReason.trim() || target.followupReason,
+          followupNotes: manualNotes.trim() || target.followupNotes,
+        });
+      } else {
+        if (!manualNewName.trim()) {
+          setManualCatError(t.studentNameLabel);
+          setSavingManualCat(false);
+          return;
+        }
+        await api.createStudent(sessionToken, {
+          fullName: manualNewName.trim(),
+          qiraatLevel: manualNewLevel.trim() || 'Qaida',
+          classTime: manualNewTime.trim(),
+          ustazName: manualNewUstaz.trim(),
+          supervisorId:
+            actorRole === 'supervisor' && staffProfile
+              ? staffProfile.id
+              : supervisorOptions[0]?.id ?? null,
+          parentPhone: '',
+          weekStart,
+          linkStatus: manualLinkStatus,
+          day1: manualDays[0],
+          day2: manualDays[1],
+          day3: manualDays[2],
+          day4: manualDays[3],
+          day5: manualDays[4],
+          lifecycleTags: tagForCat ? [tagForCat] : ['active'],
+          followupStatus: manualFollowup,
+          followupReason: manualReason.trim(),
+          followupNotes: manualNotes.trim(),
+        });
+      }
+
+      setManualCatKey(null);
+      showToast(t.saveChanges);
+      await Promise.all([loadAttendance(), loadReports()]);
+    } catch (err) {
+      setManualCatError(err instanceof ApiError ? err.message : 'Failed to save entry');
+    } finally {
+      setSavingManualCat(false);
     }
   }
 
@@ -766,7 +951,8 @@ export function AlfewzPortal({
               onOpenTransferModal={openTransferModalForRow}
               onDeleteStudent={(row) => setDeleteTarget(row)}
               onQuickToggleLink={handleQuickToggleLink}
-              onQuickCycleDay={handleQuickCycleDay}
+              onQuickSelectDay={handleQuickSelectDay}
+              onQuickToggleZiyara={handleQuickToggleZiyara}
               onQuickQaAction={handleQuickQaAction}
             />
           )}
@@ -786,6 +972,7 @@ export function AlfewzPortal({
               supervisors={staffList}
               categories={categories}
               loading={loadingReports}
+              onOpenManualCategoryEntry={openManualCategoryEntry}
             />
           )}
 
@@ -863,7 +1050,7 @@ export function AlfewzPortal({
       {/* Add / Edit Student Modal */}
       {studentModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 no-print">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg p-6 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <h3 className="font-display text-lg font-bold text-slate-900">
               {editingStudent ? t.editStudent : t.addStudent}
             </h3>
@@ -966,6 +1153,123 @@ export function AlfewzPortal({
                       </option>
                     ))}
                   </select>
+                </div>
+              )}
+
+              {!editingStudent && (
+                <div className="pt-3 border-t border-slate-200 space-y-3">
+                  <div className="text-xs font-bold text-teal-800">
+                    {t.manualWeeklySectionTitle}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        {t.linkStatusLabel}
+                      </label>
+                      <select
+                        value={stuLinkStatus}
+                        onChange={(e) => setStuLinkStatus(e.target.value as LinkStatus)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                      >
+                        <option value="not_sent">{LINK_STATUS_LABELS[lang].not_sent}</option>
+                        <option value="sent">{LINK_STATUS_LABELS[lang].sent}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        {t.followupStatusLabel}
+                      </label>
+                      <select
+                        value={stuFollowup}
+                        onChange={(e) => setStuFollowup(e.target.value as FollowupStatus)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                      >
+                        <option value="pending">{FOLLOWUP_LABELS[lang].pending}</option>
+                        <option value="visited">{FOLLOWUP_LABELS[lang].visited}</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {t.colDays15}
+                    </label>
+                    <div className="grid grid-cols-5 gap-2">
+                      {([0, 1, 2, 3, 4] as const).map((idx) => (
+                        <select
+                          key={idx}
+                          value={stuDays[idx]}
+                          onChange={(e) => {
+                            const next = [...stuDays] as typeof stuDays;
+                            next[idx] = e.target.value as AttendanceCode;
+                            setStuDays(next);
+                          }}
+                          className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg font-mono-num"
+                        >
+                          <option value="">D{idx + 1}</option>
+                          <option value="P">P</option>
+                          <option value="A">A</option>
+                          <option value="NL">NL</option>
+                          <option value="L">L</option>
+                        </select>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                      {t.lifecycleTagsLabel}
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {ALL_LIFECYCLE_TAGS.map((tag) => {
+                        const checked = stuTags.includes(tag);
+                        return (
+                          <label
+                            key={tag}
+                            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                              checked
+                                ? 'bg-teal-50 border-teal-600 text-teal-900 font-semibold'
+                                : 'bg-white border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleNewStudentTag(tag)}
+                              className="accent-teal-700"
+                            />
+                            <span>{LIFECYCLE_TAG_LABELS[lang][tag]}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        {t.followupReasonLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={stuReason}
+                        onChange={(e) => setStuReason(e.target.value)}
+                        placeholder={t.followupReasonPlaceholder}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        {t.followupNotesLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={stuNotes}
+                        onChange={(e) => setStuNotes(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1228,6 +1532,213 @@ export function AlfewzPortal({
                   className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
                 >
                   {t.confirmTransferBtn}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Supervisor Manual Category Entry Modal (Categories 1-9) */}
+      {manualCatKey && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 no-print">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div>
+              <h3 className="font-display text-lg font-bold text-slate-900">
+                #{REPORT_CATEGORY_META[manualCatKey].number}{' '}
+                {lang === 'am'
+                  ? REPORT_CATEGORY_META[manualCatKey].am
+                  : REPORT_CATEGORY_META[manualCatKey].en}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {t.manualCategoryModalTitle} · Week: {weekStart}
+              </p>
+            </div>
+
+            <form onSubmit={handleSubmitManualCategoryEntry} className="space-y-4">
+              <div className="inline-flex p-1 bg-slate-100 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setManualCatMode('existing')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md ${
+                    manualCatMode === 'existing'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  {t.existingStudentChoice}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setManualCatMode('new')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md ${
+                    manualCatMode === 'new'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  {t.newStudentChoice}
+                </button>
+              </div>
+
+              {manualCatMode === 'existing' ? (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {t.colStudent}
+                  </label>
+                  <select
+                    value={manualStudentId}
+                    onChange={(e) => setManualStudentId(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  >
+                    <option value="">{t.selectStudentPrompt}</option>
+                    {attendanceRows.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.fullName} ({r.studentCode})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {t.studentNameLabel}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={manualNewName}
+                      onChange={(e) => setManualNewName(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={manualNewLevel}
+                      onChange={(e) => setManualNewLevel(e.target.value)}
+                      placeholder={t.qiraatLevelLabel}
+                      className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      value={manualNewTime}
+                      onChange={(e) => setManualNewTime(e.target.value)}
+                      placeholder={t.classTimeLabel}
+                      className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      value={manualNewUstaz}
+                      onChange={(e) => setManualNewUstaz(e.target.value)}
+                      placeholder={t.ustazNameLabel}
+                      className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {t.linkStatusLabel}
+                  </label>
+                  <select
+                    value={manualLinkStatus}
+                    onChange={(e) => setManualLinkStatus(e.target.value as LinkStatus)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  >
+                    <option value="not_sent">{LINK_STATUS_LABELS[lang].not_sent}</option>
+                    <option value="sent">{LINK_STATUS_LABELS[lang].sent}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {t.followupStatusLabel}
+                  </label>
+                  <select
+                    value={manualFollowup}
+                    onChange={(e) => setManualFollowup(e.target.value as FollowupStatus)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  >
+                    <option value="pending">{FOLLOWUP_LABELS[lang].pending}</option>
+                    <option value="visited">{FOLLOWUP_LABELS[lang].visited}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t.colDays15}
+                </label>
+                <div className="grid grid-cols-5 gap-2">
+                  {([0, 1, 2, 3, 4] as const).map((idx) => (
+                    <select
+                      key={idx}
+                      value={manualDays[idx]}
+                      onChange={(e) => {
+                        const next = [...manualDays] as typeof manualDays;
+                        next[idx] = e.target.value as AttendanceCode;
+                        setManualDays(next);
+                      }}
+                      className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg font-mono-num"
+                    >
+                      <option value="">D{idx + 1}</option>
+                      <option value="P">P</option>
+                      <option value="A">A</option>
+                      <option value="NL">NL</option>
+                      <option value="L">L</option>
+                    </select>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t.followupReasonLabel}
+                </label>
+                <input
+                  type="text"
+                  value={manualReason}
+                  onChange={(e) => setManualReason(e.target.value)}
+                  placeholder={t.followupReasonPlaceholder}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t.followupNotesLabel}
+                </label>
+                <textarea
+                  rows={2}
+                  value={manualNotes}
+                  onChange={(e) => setManualNotes(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              {manualCatError && (
+                <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                  {manualCatError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setManualCatKey(null)}
+                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingManualCat}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
+                >
+                  {t.saveChanges}
                 </button>
               </div>
             </form>

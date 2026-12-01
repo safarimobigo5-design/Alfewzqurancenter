@@ -50,7 +50,8 @@ interface AttendanceTabProps {
   onOpenTransferModal: (row: StudentRow) => void;
   onDeleteStudent: (row: StudentRow) => void;
   onQuickToggleLink: (row: StudentRow) => void;
-  onQuickCycleDay: (row: StudentRow, dayIndex: 1 | 2 | 3 | 4 | 5) => void;
+  onQuickSelectDay: (row: StudentRow, dayIndex: 1 | 2 | 3 | 4 | 5, code: AttendanceCode) => void;
+  onQuickToggleZiyara: (row: StudentRow) => void;
   onQuickQaAction: (row: StudentRow, nextStatus: 'approved' | 'flagged') => void;
 }
 
@@ -96,7 +97,8 @@ export function AttendanceTab({
   onOpenTransferModal,
   onDeleteStudent,
   onQuickToggleLink,
-  onQuickCycleDay,
+  onQuickSelectDay,
+  onQuickToggleZiyara,
   onQuickQaAction,
 }: AttendanceTabProps) {
   const t = COPY[lang];
@@ -410,21 +412,27 @@ export function AttendanceTab({
                         </button>
                       </td>
 
-                      {/* Days 1 to 5 */}
+                      {/* Days 1 to 5 (Direct Manual Select) */}
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-1">
                           {days.map((d) => (
-                            <button
+                            <select
                               key={d.idx}
-                              type="button"
-                              onClick={() => onQuickCycleDay(row, d.idx)}
-                              title={`Day ${d.idx}: click to cycle (P / A / NL / L)`}
-                              className={`w-8 h-8 text-xs rounded-md border transition-colors font-mono-num ${dayButtonStyle(
+                              aria-label={`Day ${d.idx}`}
+                              value={d.val}
+                              onChange={(e) =>
+                                onQuickSelectDay(row, d.idx, e.target.value as AttendanceCode)
+                              }
+                              className={`w-11 h-8 text-xs text-center rounded-md border transition-colors font-mono-num cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-700/20 ${dayButtonStyle(
                                 d.val,
                               )}`}
                             >
-                              {d.val || `D${d.idx}`}
-                            </button>
+                              <option value="">D{d.idx}</option>
+                              <option value="P">P</option>
+                              <option value="A">A</option>
+                              <option value="NL">NL</option>
+                              <option value="L">L</option>
+                            </select>
                           ))}
                         </div>
                       </td>
@@ -460,17 +468,31 @@ export function AttendanceTab({
 
                       {/* Ziyara / Follow-up Status */}
                       <td className="py-3 px-3 max-w-[200px]">
-                        <div
-                          className={`text-xs font-semibold ${
-                            row.followupStatus === 'visited'
-                              ? 'text-emerald-700'
-                              : 'text-slate-600'
-                          }`}
-                        >
-                          {FOLLOWUP_LABELS[lang][row.followupStatus]}
-                        </div>
+                        {canEditZiyaraAndTags ? (
+                          <button
+                            type="button"
+                            onClick={() => onQuickToggleZiyara(row)}
+                            className={`text-xs font-semibold px-2 py-0.5 rounded border transition-colors ${
+                              row.followupStatus === 'visited'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {FOLLOWUP_LABELS[lang][row.followupStatus]}
+                          </button>
+                        ) : (
+                          <div
+                            className={`text-xs font-semibold ${
+                              row.followupStatus === 'visited'
+                                ? 'text-emerald-700'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            {FOLLOWUP_LABELS[lang][row.followupStatus]}
+                          </div>
+                        )}
                         {row.followupReason && (
-                          <div className="text-xs text-slate-600 mt-0.5 line-clamp-2">
+                          <div className="text-xs text-slate-600 mt-1 line-clamp-2">
                             {row.followupReason}
                           </div>
                         )}
