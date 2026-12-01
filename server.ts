@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { createServer as createViteServer } from 'vite';
 import {
   db,
   generateToken,
@@ -323,6 +322,7 @@ function getPayrollRates() {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '5mb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -2266,8 +2266,72 @@ async function startServer() {
   // Frontend Serving (Vite Dev Middleware vs Production Static Dist)
   // ---------------------------------------------------------------------------
 
+  const ROLE_TITLE_LABELS: Record<string, string> = {
+    supervisor: 'ተቆጣጣሪ (Supervisor)',
+    ustaz: 'ኡስታዝ (Ustaz)',
+    admin: 'አስተዳዳሪ (Admin)',
+    finance: 'ፋይናንስ (Finance)',
+    operator: 'ኦፕሬተር (Operator)',
+    qa: 'የጥራት ቁጥጥር (QA)',
+    media: 'ሚዲያ (Media)',
+  };
+
+  const escapeHtml = (str: string): string =>
+    str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const extractStaffTokenFromReq = (req: Request): string | null => {
+    const q = typeof req.query.c === 'string' ? req.query.c.trim() : '';
+    if (q && q.length <= 128) return q;
+    const match = req.path.match(/^\/c\/([^/?#]+)/);
+    if (match?.[1]) {
+      try {
+        const decoded = decodeURIComponent(match[1]).trim();
+        return decoded && decoded.length <= 128 ? decoded : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  };
+
+  const injectStaffMetaIntoHtml = (html: string, req: Request): string => {
+    const token = extractStaffTokenFromReq(req);
+    if (!token) return html;
+    const staff = db
+      .prepare('SELECT name, role FROM controllers WHERE access_token = ? AND is_active = 1')
+      .get(token) as { name: string; role: string } | undefined;
+    if (!staff) return html;
+
+    const safeName = escapeHtml(staff.name);
+    const safeRole = escapeHtml(ROLE_TITLE_LABELS[staff.role] ?? staff.role);
+    const pageTitle = `${safeName} (${safeRole}) — አልፈውዝ ቁርአን ማዕከል (Alfewz Quran Center)`;
+    const ogTitle = `${safeName} — አልፈውዝ ቁርአን ማዕከል (Alfewz Quran Center)`;
+    const ogDesc = `የ${safeName} (${safeRole}) የግል ሳምንታዊ ክትትል እና ሪፖርት መግቢያ ሊንክ።`;
+
+    return html
+      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${pageTitle}</title>`)
+      .replace(
+        /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="description" content="${ogDesc}" />`,
+      )
+      .replace(
+        /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:title" content="${ogTitle}" />`,
+      )
+      .replace(
+        /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:description" content="${ogDesc}" />`,
+      );
+  };
+
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
@@ -2294,19 +2358,64 @@ async function startServer() {
         next();
       }
     });
+    app.get(['/', '/c/:token'], async (req, res, next) => {
+      if (!extractStaffTokenFromReq(req)) {
+        next();
+        return;
+      }
+      try {
+        const rawHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const withMeta = injectStaffMetaIntoHtml(transformed, req);
+        res.status(200).set({
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.send(withMeta);
+      } catch {
+        next();
+      }
+    });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      const indexPath = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexPath)) {
-        res.sendFile(indexPath);
+    const cwdDist = path.resolve(process.cwd(), 'dist');
+    const localDist = path.resolve(import.meta.dirname, 'dist');
+    const distDir = fs.existsSync(path.join(cwdDist, 'index.html')) ? cwdDist : localDist;
+    const indexPath = path.join(distDir, 'index.html');
+    const cachedProdHtml = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, 'utf8') : null;
+
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-store');
+          }
+        },
+      }),
+    );
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/assets/') || req.path.startsWith('/api/')) {
+        res.status(404).end();
+        return;
+      }
+      const baseHtml = cachedProdHtml ?? (fs.existsSync(indexPath) ? fs.readFileSync(indexPath, 'utf8') : null);
+      if (baseHtml) {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(injectStaffMetaIntoHtml(baseHtml, req));
       } else {
-        res.status(404).send('Build output not found.');
+        res.status(404).send('Build output not found. Please run "npm run build".');
       }
     });
   }
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled Express error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Internal server error.' });
+    }
+  });
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {

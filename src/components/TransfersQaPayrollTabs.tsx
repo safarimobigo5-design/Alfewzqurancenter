@@ -712,14 +712,20 @@ export function StaffTab({
 
   async function handleRotateLink(member: StaffMember) {
     const res = await api.rotateStaffLink(sessionToken, member.id);
-    onNotify(t.linkCopied);
-    await navigator.clipboard.writeText(buildStaffDirectUrl(res.accessToken)).catch(() => {});
+    onNotify(t.inviteCopied);
+    await navigator.clipboard
+      .writeText(buildInviteMessage(member.name, member.role, res.accessToken, lang))
+      .catch(() => {});
+    if (freshStaff?.id === member.id) {
+      setFreshStaff({ ...freshStaff, accessToken: res.accessToken });
+    }
     onReload();
   }
 
   async function handleDelete(id: string) {
     await api.deleteStaff(sessionToken, id);
     setConfirmDeleteId(null);
+    if (freshStaff?.id === id) setFreshStaff(null);
     onReload();
   }
 
@@ -757,28 +763,32 @@ export function StaffTab({
               type="button"
               onClick={() =>
                 handleCopy(
-                  buildStaffDirectUrl(freshStaff.accessToken!),
-                  t.linkCopied,
-                  `fresh-link`,
-                )
-              }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>{t.copyLink}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                handleCopy(
                   buildInviteMessage(freshStaff.name, freshStaff.role, freshStaff.accessToken!, lang),
                   t.inviteCopied,
                   `fresh-msg`,
                 )
               }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
+            >
+              {copiedId === 'fresh-msg' ? (
+                <Check className="w-3.5 h-3.5" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              <span>{t.copyInvite}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleCopy(
+                  buildStaffDirectUrl(freshStaff.accessToken!),
+                  t.linkCopied,
+                  `fresh-link`,
+                )
+              }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-900 bg-white border border-teal-300 hover:bg-teal-100 rounded-lg"
             >
-              <span>{t.copyInvite}</span>
+              <span>{t.copyLink}</span>
             </button>
           </div>
         </div>
@@ -842,29 +852,32 @@ export function StaffTab({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  handleCopy(directUrl, t.linkCopied, `copy-${member.id}`)
-                                }
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-md"
-                              >
-                                {copiedId === `copy-${member.id}` ? (
-                                  <Check className="w-3 h-3" />
-                                ) : (
-                                  <Copy className="w-3 h-3" />
-                                )}
-                                <span>{t.copyLink}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
                                   handleCopy(
                                     buildInviteMessage(member.name, member.role, token, lang),
                                     t.inviteCopied,
                                     `inv-${member.id}`,
                                   )
                                 }
-                                className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-md"
                               >
-                                {t.copyInvite}
+                                {copiedId === `inv-${member.id}` ? (
+                                  <Check className="w-3 h-3" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                                <span>{t.copyInvite}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopy(directUrl, t.linkCopied, `copy-${member.id}`)
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md"
+                              >
+                                {copiedId === `copy-${member.id}` && (
+                                  <Check className="w-3 h-3 text-emerald-700" />
+                                )}
+                                <span>{t.copyLink}</span>
                               </button>
                               <button
                                 type="button"

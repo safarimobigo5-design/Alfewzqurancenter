@@ -276,6 +276,16 @@ export function AlfewzPortal({
     if (activeTab === 'payroll') loadPayroll();
   }, [activeTab, loadReports, loadTransfers, loadAuditLogs, loadPayroll]);
 
+  useEffect(() => {
+    const roleLabel = ROLE_LABELS[lang][actorRole];
+    document.title = staffProfile
+      ? `${staffProfile.name} (${roleLabel}) — ${t.brandName}`
+      : t.brandName;
+    return () => {
+      document.title = t.brandName;
+    };
+  }, [staffProfile, actorRole, lang, t.brandName]);
+
   // Supervisors list for dropdowns
   const supervisorOptions = useMemo(
     () => staffList.filter((s) => s.role === 'supervisor' && s.isActive),
@@ -709,15 +719,23 @@ export function AlfewzPortal({
         </div>
 
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-5">
-          {/* Role Isolation Notice for Supervisors / Ustaz */}
-          {(actorRole === 'supervisor' || actorRole === 'ustaz') && (
-            <div className="bg-teal-50/70 border border-teal-200 rounded-xl px-4 py-3 flex items-center gap-3 no-print">
-              <ShieldCheck className="w-5 h-5 text-teal-700 shrink-0" />
-              <p className="text-xs sm:text-sm text-teal-900 font-medium">
-                {actorRole === 'supervisor'
-                  ? t.supervisorIsolationNotice
-                  : t.ustazIsolationNotice}
-              </p>
+          {/* Role Welcome & Isolation Notice */}
+          {staffProfile && (
+            <div className="bg-teal-50/70 border border-teal-200 rounded-xl px-4 py-3 flex items-start gap-3 no-print">
+              <ShieldCheck className="w-5 h-5 text-teal-700 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-teal-950">
+                  {staffProfile.name} · {ROLE_LABELS[lang][actorRole]}
+                  {staffProfile.branch ? ` · ${staffProfile.branch}` : ''}
+                </p>
+                {(actorRole === 'supervisor' || actorRole === 'ustaz') && (
+                  <p className="text-xs text-teal-800 mt-0.5">
+                    {actorRole === 'supervisor'
+                      ? t.supervisorIsolationNotice
+                      : t.ustazIsolationNotice}
+                  </p>
+                )}
+              </div>
             </div>
           )}
 

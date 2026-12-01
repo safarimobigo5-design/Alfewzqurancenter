@@ -123,7 +123,7 @@ export default function App() {
     if (loadingStaffEntry) {
       return (
         <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-          <div className="text-sm text-slate-500">Loading Alfewz Quran Center workspace...</div>
+          <div className="text-sm text-slate-500">{t.loadingWorkspace}</div>
         </div>
       );
     }
